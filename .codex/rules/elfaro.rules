@@ -1,0 +1,23 @@
+# Generado por empresa/sincronizar_agentes.py desde empresa/agentes-proyecto.json. No editar a mano.
+# Equivale a permissions.ask y permissions.deny de .claude/settings.json.
+
+prefix_rule(pattern=["git", "push"], decision="prompt", match=["git push x"])
+prefix_rule(pattern=["bash", "deploy/sync.sh"], decision="prompt", match=["bash deploy/sync.sh x"])
+prefix_rule(pattern=["bash", "web/deploy/sync.sh"], decision="prompt", match=["bash web/deploy/sync.sh x"])
+prefix_rule(pattern=["sh", "deploy/sync.sh"], decision="prompt", match=["sh deploy/sync.sh x"])
+prefix_rule(pattern=["sh", "web/deploy/sync.sh"], decision="prompt", match=["sh web/deploy/sync.sh x"])
+prefix_rule(pattern=["scp"], decision="prompt", match=["scp x"])
+prefix_rule(pattern=["ssh"], decision="prompt", match=["ssh x"])
+prefix_rule(pattern=["rsync"], decision="prompt", match=["rsync x"])
+prefix_rule(pattern=["harvey", "run"], decision="prompt", match=["harvey run x"])
+
+prefix_rule(pattern=["git", "push", "--force"], decision="forbidden", match=["git push --force x"])
+prefix_rule(pattern=["git", "push", "-f"], decision="forbidden", match=["git push -f x"])
+prefix_rule(pattern=["git", "reset", "--hard"], decision="forbidden", match=["git reset --hard x"])
+prefix_rule(pattern=["git", "clean"], decision="forbidden", match=["git clean x"])
+prefix_rule(pattern=["git", "gc"], decision="forbidden", match=["git gc x"])
+prefix_rule(pattern=["git", "filter-branch"], decision="forbidden", match=["git filter-branch x"])
+prefix_rule(pattern=["git", "filter-repo"], decision="forbidden", match=["git filter-repo x"])
+prefix_rule(pattern=["docker", "system", "prune"], decision="forbidden", match=["docker system prune x"])
+prefix_rule(pattern=["docker", "volume", "prune"], decision="forbidden", match=["docker volume prune x"])
+prefix_rule(pattern=["docker", "volume", "rm"], decision="forbidden", match=["docker volume rm x"])

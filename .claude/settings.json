@@ -1,0 +1,52 @@
+{
+  "_generado": "Generado por empresa/sincronizar_agentes.py desde empresa/agentes-proyecto.json. No editar a mano.",
+  "permissions": {
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(bash deploy/sync.sh:*)",
+      "Bash(bash web/deploy/sync.sh:*)",
+      "Bash(sh deploy/sync.sh:*)",
+      "Bash(sh web/deploy/sync.sh:*)",
+      "Bash(scp:*)",
+      "Bash(ssh:*)",
+      "Bash(rsync:*)",
+      "Bash(harvey run:*)",
+      "mcp__n8n-mcp__add_data_table_column",
+      "mcp__n8n-mcp__add_data_table_rows",
+      "mcp__n8n-mcp__archive_workflow",
+      "mcp__n8n-mcp__create_data_table",
+      "mcp__n8n-mcp__create_folder",
+      "mcp__n8n-mcp__create_skill",
+      "mcp__n8n-mcp__create_workflow_from_code",
+      "mcp__n8n-mcp__delete_data_table_column",
+      "mcp__n8n-mcp__delete_skill",
+      "mcp__n8n-mcp__execute_workflow",
+      "mcp__n8n-mcp__move_workflows_to_folder",
+      "mcp__n8n-mcp__publish_workflow",
+      "mcp__n8n-mcp__rename_data_table",
+      "mcp__n8n-mcp__rename_data_table_column",
+      "mcp__n8n-mcp__restore_workflow_version",
+      "mcp__n8n-mcp__save_user_preference",
+      "mcp__n8n-mcp__test_workflow",
+      "mcp__n8n-mcp__undo_user_preference",
+      "mcp__n8n-mcp__unpublish_workflow",
+      "mcp__n8n-mcp__update_credential_description",
+      "mcp__n8n-mcp__update_folder",
+      "mcp__n8n-mcp__update_skill",
+      "mcp__n8n-mcp__update_user_preference",
+      "mcp__n8n-mcp__update_workflow"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(git gc:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(git filter-repo:*)",
+      "Bash(docker system prune:*)",
+      "Bash(docker volume prune:*)",
+      "Bash(docker volume rm:*)"
+    ]
+  }
+}
