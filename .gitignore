@@ -9,3 +9,17 @@ img_custom/
 
 # Config del MCP de Twenty/n8n: lleva API keys en la cabecera.
 .mcp.json
+
+# Local credentials and agent runtime configuration (never commit)
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.dist
+**/.mcp.json
+**/.claude/settings.local.json
+**/.claude/.credentials.json
+**/.codex/config.toml
+**/.codex/auth.json
+**/.ssh/

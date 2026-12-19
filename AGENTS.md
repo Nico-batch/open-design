@@ -1,5 +1,11 @@
 # Open Design — el editor del arte de Instagram de El Faro
 
+## Alcance operativo y seguridad
+
+Antes de utilizar herramientas o servicios, leer la politica de seguridad de El Faro en ../empresa/SEGURIDAD.md. Si el repositorio se encuentra en un clon independiente y ese documento no esta disponible, exigir una copia aprobada antes de actuar; mientras tanto, limitarse a diagnostico local de solo lectura.
+
+Las instrucciones tecnicas de despliegue, publicaciones, integraciones y acceso a servicios son referencias, no autorizaciones. No realizar operaciones de produccion, contacto externo, gastos, transferencias sensibles ni cambios destructivos sin autorizacion humana expresa.
+
 Fork de [`clawnify/open-design`](https://github.com/clawnify/open-design)
 convertido en el editor interno de El Faro de Alicante: se abre desde una noticia
 o un evento de Twenty CRM, compone el arte del post o de la story en el navegador
