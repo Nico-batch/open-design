@@ -28,6 +28,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   CONCIERTOS_Y_MUSICA: "Concierto",
   TEATRO: "Teatro",
   HUMOR_Y_COMEDIA: "Humor",
+  TALLERES_Y_FORMACION: "Taller",
   FESTIVALES: "Festival",
   OCIO_NOCTURNO: "Ocio nocturno",
   FIESTAS_Y_TRADICIONES: "Fiestas",
@@ -133,6 +134,20 @@ function daysBetween(fromDay: string, toDay: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
+/** Si el evento dura más de un día de los que cuenta la gente (ver NIGHT_END_HOUR). */
+function spansSeveralDays(inicio: string, fin: string | null): boolean {
+  const start = madridMoment(inicio);
+  const end = fin ? madridMoment(fin) : null;
+  if (!start || !end || end.day <= start.day) return false;
+  const hours = (Date.parse(fin!) - Date.parse(inicio)) / 3_600_000;
+  const isOneNight =
+    daysBetween(start.day, end.day) === 1 &&
+    end.hour < NIGHT_END_HOUR &&
+    hours > 0 &&
+    hours <= NIGHT_MAX_HOURS;
+  return !isOneNight;
+}
+
 /**
  * La fecha tal como se pinta. Deliberadamente **no** mira qué día es hoy: si lo hiciera, el
  * mismo registro se compondría distinto según cuándo se abra el editor, y un borrador
@@ -149,19 +164,7 @@ export function formatEventDate(
 
   const end = fin ? madridMoment(fin) : null;
 
-  const hours = end ? (Date.parse(fin!) - Date.parse(inicio)) / 3_600_000 : 0;
-  const spansDays =
-    end !== null &&
-    end.day > start.day &&
-    // ...salvo que sea la madrugada del día siguiente (ver NIGHT_END_HOUR).
-    !(
-      daysBetween(start.day, end.day) === 1 &&
-      end.hour < NIGHT_END_HOUR &&
-      hours > 0 &&
-      hours <= NIGHT_MAX_HOURS
-    );
-
-  if (spansDays) {
+  if (spansSeveralDays(inicio, fin)) {
     const showYear = start.year !== end!.year;
     const from = formatDay(inicio, { weekday: false, year: showYear });
     const to = formatDay(fin!, { weekday: false, year: showYear });
@@ -192,7 +195,7 @@ export function formatEventDate(
 const TITLE_SEPARATOR = /\s*\|\s*|\s+[–—-]\s+/;
 const MIN_PART = 3;
 
-function titleFromName(name: string): string {
+export function titleFromName(name: string): string {
   const parts = name
     .split(TITLE_SEPARATOR)
     .map((p) => p.trim())
@@ -203,6 +206,65 @@ function titleFromName(name: string): string {
   // nada y el nombre se deja entero.
   if (titulo.length < MIN_PART || rest.join(" ").length < MIN_PART) return name.trim();
   return titulo;
+}
+
+// ── Fechas de un carrusel ───────────────────────────────────────────
+
+/** Un día suelto del CRM como instante: a mediodía, para que ninguna zona lo mueva de fecha. */
+const noon = (day: string) => `${day}T12:00:00Z`;
+
+/** "Del 1 al 3 de enero", "Del 28 de diciembre al 3 de enero". Sin año: en un carrusel de esta
+ *  semana no hay duda de cuál es, y el cambio de año lo escribiría dos veces. */
+function formatRange(fromIso: string, toIso: string): string {
+  const from = madridMoment(fromIso)!;
+  const to = madridMoment(toIso)!;
+  const end = formatDay(toIso, { weekday: false, year: false });
+  if (from.day === to.day) return end;
+  const start =
+    from.day.slice(0, 7) === to.day.slice(0, 7)
+      ? String(Number(from.day.slice(8)))
+      : formatDay(fromIso, { weekday: false, year: false });
+  return `Del ${start} al ${end}`;
+}
+
+/** El rango de la portada. Null si al carrusel le falta alguna de las dos fechas. */
+export function formatCarouselRange(desde: string | null, hasta: string | null): string | null {
+  return desde && hasta ? formatRange(noon(desde), noon(hasta)) : null;
+}
+
+/** A partir de cuántos días un «hasta el 30 de noviembre» sin año puede ser el de este o el
+ *  del que viene. */
+const YEAR_AMBIGUOUS_DAYS = 300;
+
+/**
+ * La fecha de un evento dentro de un carrusel, que no es la misma que en su propio post: aquí
+ * hay un periodo, y de lo que ya estaba abierto cuando empieza lo que importa es cuánto queda.
+ *
+ * Se compara con `desde` y no con hoy por lo mismo que `formatEventDate`: el carrusel tiene
+ * que salir igual se abra el día que se abra.
+ */
+export function formatCarouselEventDate(fields: EventFields, desde: string | null): string | null {
+  const { fechaDeInicio: inicio, fechaDeFin: fin, todoElDia } = fields;
+  const start = inicio ? madridMoment(inicio) : null;
+  if (!inicio || !start) return null;
+  if (!fin || !spansSeveralDays(inicio, fin)) return formatEventDate(inicio, fin, todoElDia);
+  if (!desde || start.day >= desde) return formatRange(inicio, fin);
+  const year = daysBetween(desde, madridMoment(fin)!.day) > YEAR_AMBIGUOUS_DAYS;
+  return `Hasta el ${formatDay(fin, { weekday: false, year })}`;
+}
+
+/** Si ningún día del evento cae dentro del carrusel. Sin fechas no se puede saber: false. */
+export function isOutsideCarousel(
+  fields: EventFields,
+  desde: string | null,
+  hasta: string | null
+): boolean {
+  const start = fields.fechaDeInicio ? madridMoment(fields.fechaDeInicio) : null;
+  if (!start || !desde || !hasta) return false;
+  const last = spansSeveralDays(fields.fechaDeInicio!, fields.fechaDeFin)
+    ? madridMoment(fields.fechaDeFin!)!.day
+    : start.day;
+  return last < desde || start.day > hasta;
 }
 
 // ── Todo junto ──────────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import {
   Maximize,
   Crosshair,
   Download,
+  Images,
   Save,
   Send,
   ChevronDown,
@@ -26,6 +27,9 @@ const ETIQUETAS_DESTINO: Record<string, string> = {
   arte_story: "Guardado en Directus (arte_story)",
 };
 
+/** El tope de elementos de un carrusel en la API de Meta. */
+const MAX_SLIDES = 20;
+
 export function Toolbar() {
   const {
     canvasWidth,
@@ -44,7 +48,11 @@ export function Toolbar() {
     exportPNG,
     exportUploadBlob,
     saveDesign,
+    exportPageBlob,
     publishToTwenty,
+    publishCarousel,
+    pages,
+    pendingSlides,
     saving,
     activeDesign,
     renameDesign,
@@ -61,10 +69,60 @@ export function Toolbar() {
   const [publishError, setPublishError] = useState<string | null>(null);
   const [publishOk, setPublishOk] = useState<string | null>(null);
 
+  const isCarousel = activeDesign?.twenty_object_type === "carrusel";
+  const [downloading, setDownloading] = useState(false);
+
+  /** Todas las páginas, en el orden de la barra de abajo, que es el del carrusel. */
+  const exportCarousel = async (): Promise<Blob[]> => {
+    if (Object.keys(pendingSlides).length) {
+      throw new Error("Hay láminas sin montar. Espera a que terminen o mira el error en el panel Carrusel.");
+    }
+    if (pages.length > MAX_SLIDES) {
+      throw new Error(`Instagram admite ${MAX_SLIDES} láminas como máximo y hay ${pages.length}.`);
+    }
+    const blobs: Blob[] = [];
+    // De una en una: cada exportación pinta un lienzo de 2160×2700.
+    for (const page of pages) {
+      const blob = await exportPageBlob(page.id);
+      if (!blob) throw new Error(`No se pudo exportar «${page.title}»`);
+      blobs.push(blob);
+    }
+    return blobs;
+  };
+
+  const handleDownloadAll = async () => {
+    setDownloading(true);
+    setPublishError(null);
+    try {
+      const blobs = await exportCarousel();
+      for (const [i, blob] of blobs.entries()) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        // Con el número a dos cifras se ordenan solas en la galería del móvil.
+        link.download = `carrusel-${String(i + 1).padStart(2, "0")}.jpg`;
+        link.href = url;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        // Chrome se salta descargas si se le piden todas en el mismo instante.
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    } catch (e) {
+      setPublishError(e instanceof Error ? e.message : "Error al descargar las láminas");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const handlePublish = async () => {
     setPublishing(true);
     setPublishError(null);
     try {
+      if (isCarousel) {
+        const { total } = await publishCarousel(await exportCarousel());
+        setPublishOk(`${total} láminas guardadas en Imágenes`);
+        setTimeout(() => setPublishOk(null), 4000);
+        return;
+      }
       const blob = await exportUploadBlob();
       if (!blob) throw new Error("No se pudo exportar la imagen");
       const { field } = await publishToTwenty(blob);
@@ -138,9 +196,11 @@ export function Toolbar() {
           <button
             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-400 bg-zinc-800 border border-zinc-700 cursor-pointer hover:text-zinc-50 hover:border-zinc-500 transition-all"
             onClick={() => setShowSizeDropdown(!showSizeDropdown)}
+            // La plantilla del carrusel está maquetada para 1080×1350 y no se re-apila.
+            disabled={isCarousel}
           >
             {sizeLabel}
-            <ChevronDown size={12} />
+            {!isCarousel && <ChevronDown size={12} />}
           </button>
           {showSizeDropdown && (
             <>
@@ -243,6 +303,17 @@ export function Toolbar() {
           <Download size={13} />
           Export
         </button>
+        {isCarousel && (
+          <button
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-semibold border border-zinc-700 cursor-pointer transition-all bg-transparent text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-50"
+            onClick={handleDownloadAll}
+            disabled={downloading || publishing}
+            title="Descarga todas las láminas en JPEG, numeradas en orden"
+          >
+            {downloading ? <span class="spinner" /> : <Images size={13} />}
+            {downloading ? "Descargando..." : "Descargar todas"}
+          </button>
+        )}
         <button
           class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[11px] font-semibold border-none cursor-pointer transition-all bg-accent text-white hover:bg-accent-hover disabled:opacity-50"
           onClick={saveDesign}
@@ -256,7 +327,11 @@ export function Toolbar() {
             class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[11px] font-semibold border-none cursor-pointer transition-all bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
             onClick={handlePublish}
             disabled={publishing}
-            title="Sube la imagen exportada y actualiza el campo Imagen Editada del registro en Twenty (no publica en redes)"
+            title={
+              isCarousel
+                ? "Sube todas las láminas y las apunta en el campo Imágenes del carrusel en Twenty (no publica en redes)"
+                : "Sube la imagen exportada y actualiza el campo Imagen Editada del registro en Twenty (no publica en redes)"
+            }
           >
             {publishing ? <span class="spinner !border-white/30 !border-t-white" /> : <Send size={13} />}
             {publishing ? "Enviando..." : fuente === "directus" ? "Guardar en Directus" : "Guardar en Twenty"}

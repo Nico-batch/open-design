@@ -57,6 +57,36 @@ export interface RegistroEditable {
   fields: Record<string, unknown> | null;
 }
 
+// ── Carruseles ──────────────────────────────────────────────────────
+//
+// No es un tercer `TwentyObjectType` a propósito: aquellos son registros con **una** imagen
+// de origen y **una** de salida, y un carrusel no tiene ni la primera ni solo una de la
+// segunda. Meterlo en esa tabla obligaría a rellenar media docena de huecos con mentiras.
+
+/** El valor de `?objectType=` y de `designs.twenty_object_type` de un carrusel. */
+export const CARRUSEL = "carrusel";
+
+/** Un evento tal como lo necesita el carrusel. */
+export interface EventoDeCarrusel {
+  id: string;
+  title: string | null;
+  tieneImagen: boolean;
+  /** Tiene su fila WEB en PUBLICADA: la ficha existe para quien siga el «Link en bio». */
+  publicado: boolean;
+  /** Los mismos campos que devuelve `leerRegistro` para un evento. */
+  fields: Record<string, unknown>;
+}
+
+export interface Carrusel {
+  id: string;
+  title: string | null;
+  tipo: "SEMANA" | "FINDE";
+  /** Días sueltos («2026-12-28»), sin hora ni zona. Incluidos los dos. */
+  desde: string | null;
+  hasta: string | null;
+  eventos: EventoDeCarrusel[];
+}
+
 export interface Fuente {
   /** Cómo se llama, para el health check y para lo que el operador ve en el toolbar. */
   readonly nombre: "twenty" | "directus";
@@ -86,4 +116,11 @@ export interface Fuente {
     mime: string,
     target: ImageTarget,
   ): Promise<{ campo: string; url: string }>;
+
+  /** El carrusel con los eventos elegidos, sin ordenar ni recortar (ver `../carrusel.ts`). */
+  leerCarrusel(id: string): Promise<Carrusel | null>;
+
+  /** Apunta en el registro las URL públicas de todas las láminas, en orden, sustituyendo las
+   *  que hubiera. De una vez: medio carrusel guardado parecería uno entero. */
+  guardarLaminas(id: string, urls: string[]): Promise<{ campo: string }>;
 }

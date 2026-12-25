@@ -22,6 +22,7 @@ export function useDesigns(
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const activePageIdRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -131,6 +132,45 @@ export function useDesigns(
     [activeDesign]
   );
 
+  /**
+   * Primero suben todas y solo al final se apuntan en Twenty, de una vez: si se cae a mitad, el
+   * registro conserva las láminas anteriores en vez de quedarse con medio carrusel nuevo. De
+   * una en una porque diez JPEG en una sola petición rozan el límite de 15 MB del servidor.
+   */
+  const publishCarousel = useCallback(
+    async (blobs: Blob[]): Promise<{ field?: string; total?: number }> => {
+      const recordId = activeDesign?.twenty_record_id;
+      if (!recordId) throw new Error("Este diseño no está vinculado a ningún carrusel de Twenty");
+      const urls: string[] = [];
+      for (const [i, blob] of blobs.entries()) {
+        const form = new FormData();
+        form.append("file", blob, `lamina-${i + 1}.jpg`);
+        let resp: Response;
+        try {
+          resp = await fetch("/api/uploads", { method: "POST", body: form });
+        } catch {
+          throw new Error(`Se cortó la conexión subiendo la lámina ${i + 1}. En Twenty no ha cambiado nada.`);
+        }
+        if (!resp.ok) {
+          throw new Error(`No se pudo subir la lámina ${i + 1} (error ${resp.status}). En Twenty no ha cambiado nada.`);
+        }
+        urls.push(((await resp.json()) as { url: string }).url);
+      }
+      return api("POST", `/api/twenty/carrusel/${recordId}/laminas`, { urls });
+    },
+    [activeDesign]
+  );
+
+  const rebuildCarousel = useCallback(async (): Promise<string | undefined> => {
+    if (!activeIdRef.current) return;
+    // Un guardado pendiente apuntaría a páginas que están a punto de dejar de existir.
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    const full = await api<DesignWithPages>("POST", `/api/designs/${activeIdRef.current}/rehacer-carrusel`);
+    setPages(full.pages);
+    setActivePageId(full.pages[0]?.id ?? null);
+    return full.pages[0]?.id;
+  }, []);
+
   // Creating a design only returns the design row (no pages, even though the server
   // auto-creates "Page 1"). Fetch the full record so `pages`/`activePageId` are populated
   // before the editor mounts — otherwise the new design opens with no visible canvas.
@@ -179,6 +219,9 @@ export function useDesigns(
         return full.id;
       } catch (e) {
         console.error("Failed to open design from Twenty record:", e);
+        // Sin esto la pantalla se queda cargando para siempre, y en un carrusel el fallo más
+        // normal —abrirlo antes de elegir los eventos— se arregla en Twenty en un momento.
+        setOpenError(e instanceof Error ? e.message : "No se pudo abrir el registro de Twenty");
       }
     },
     []
@@ -340,6 +383,9 @@ export function useDesigns(
     loadDesign,
     saveDesign,
     publishToTwenty,
+    publishCarousel,
+    rebuildCarousel,
+    openError,
     deleteDesign,
     renameDesign,
     scheduleSave,

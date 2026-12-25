@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "preact/hooks";
 import * as fabric from "fabric";
-import type { Template } from "../types";
+import type { Carousel, Template } from "../types";
 import { applyLogoToCanvas, isLogoObject, withoutLogo } from "../lib/logo";
 import {
   findBackgroundImage,
@@ -56,6 +56,7 @@ import {
   type NewsVariant,
 } from "../lib/news-template";
 import type { NewsCopy } from "../lib/news-fields";
+import { composeCarouselSlide } from "../lib/carousel-template";
 import {
   applyLockState,
   listLayers,
@@ -316,6 +317,9 @@ export function useCanvasState() {
   const unregisterCanvas = useCallback((pageId: string) => {
     canvasMapRef.current.delete(pageId);
     historyMapRef.current.delete(pageId);
+    if (pendingSlidesRef.current.delete(pageId)) {
+      setPendingSlides(Object.fromEntries(pendingSlidesRef.current));
+    }
   }, []);
 
   const setActiveCanvas = useCallback((pageId: string) => {
@@ -797,6 +801,56 @@ export function useCanvasState() {
       return mode;
     },
     [saveHistory, updateUndoRedoState, syncEffectsFromCanvas]
+  );
+
+  // ── Carrusel ────────────────────────────────────────────────────────
+
+  /**
+   * Láminas que aún no se han compuesto, con el motivo si es que han fallado.
+   *
+   * Al abrir un carrusel nuevo se montan todas a la vez y cada una acaba cuando acaba. La
+   * primera en terminar programa un guardado que recorre **todas** las páginas, y las que
+   * sigan a medias se guardarían vacías: no volverían a componerse nunca, porque una página
+   * guardada cuenta como hecha. Mientras estén aquí, `getCanvasJSONForPage` dice que no hay
+   * nada que guardar; y si algo falla, al recargar se reintenta.
+   */
+  const pendingSlidesRef = useRef<Map<string, string | null>>(new Map());
+  const [pendingSlides, setPendingSlides] = useState<Record<string, string | null>>({});
+  const setSlidePending = useCallback((pageId: string, state: string | null | false) => {
+    if (state === false) pendingSlidesRef.current.delete(pageId);
+    else pendingSlidesRef.current.set(pageId, state);
+    setPendingSlides(Object.fromEntries(pendingSlidesRef.current));
+  }, []);
+
+  /** Compone una lámina en su página recién creada. Devuelve si ha quedado hecha. */
+  const composeSlideOnCanvas = useCallback(
+    async (
+      canvas: fabric.Canvas,
+      pageId: string,
+      carousel: Carousel,
+      index: number,
+      opts: { pageWidth: number; pageHeight: number }
+    ): Promise<boolean> => {
+      isRestoringRef.current.add(pageId);
+      try {
+        await composeCarouselSlide(canvas, carousel, index);
+        // Otra vez, ya con la lámina puesta: es lo que le dice a `logo.ts` dónde va.
+        await applyLogoToCanvas(canvas, opts.pageWidth, opts.pageHeight);
+      } finally {
+        isRestoringRef.current.delete(pageId);
+      }
+      // Si entretanto se ha rehecho el carrusel, esta página ya no existe.
+      if (canvasMapRef.current.get(pageId) !== canvas) return false;
+      historySealedRef.current.add(pageId);
+      historyMapRef.current.set(pageId, {
+        entries: [withoutLogo(canvas, () => JSON.stringify(canvas.toJSON()))],
+        index: 0,
+      });
+      updateUndoRedoState(pageId);
+      setSlidePending(pageId, false);
+      return true;
+    },
+    [updateUndoRedoState, setSlidePending]
   );
 
   // ── Plantilla de noticias ───────────────────────────────────────────
@@ -1379,6 +1433,26 @@ export function useCanvasState() {
     [getActiveCanvas, canvasWidth, canvasHeight]
   );
 
+  /**
+   * Una página cualquiera en JPEG, esté o no activa — para exportar un carrusel entero.
+   *
+   * Siempre a 2160×2700. `exportBlob` multiplica además por la densidad de la pantalla, así que
+   * las láminas pesarían cuatro veces más según el portátil en el que se abra el editor.
+   */
+  const exportPageBlob = useCallback(async (pageId: string): Promise<Blob | null> => {
+    const canvas = canvasMapRef.current.get(pageId);
+    if (!canvas) return null;
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    const { width, height } = canvasSizeRef.current;
+    return canvas.toBlob({
+      format: "jpeg",
+      multiplier: 2 / (window.devicePixelRatio || 1),
+      quality: 0.92,
+      ...pageExportCrop(width, height),
+    });
+  }, []);
+
   const exportPNG = useCallback(async () => {
     const blob = await exportBlob({ format: "png" });
     if (!blob) return;
@@ -1412,7 +1486,7 @@ export function useCanvasState() {
 
   const getCanvasJSONForPage = useCallback((pageId: string) => {
     const canvas = canvasMapRef.current.get(pageId);
-    if (!canvas) return "{}";
+    if (!canvas || pendingSlidesRef.current.has(pageId)) return "{}";
     return withoutLogo(canvas, () => JSON.stringify(canvas.toJSON()));
   }, []);
 
@@ -1531,6 +1605,9 @@ export function useCanvasState() {
     enhancePhoto,
     enhanceHeadline,
     composeEventOnCanvas,
+    pendingSlides,
+    setSlidePending,
+    composeSlideOnCanvas,
     composeNewsOnCanvas,
     revertNewsTemplate,
     setNewsVariantOnCanvas,
@@ -1555,6 +1632,7 @@ export function useCanvasState() {
     zoomOut,
     exportPNG,
     exportUploadBlob,
+    exportPageBlob,
     getCanvasJSON,
     getCanvasJSONForPage,
     loadTemplate,

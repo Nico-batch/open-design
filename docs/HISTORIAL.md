@@ -3064,6 +3064,63 @@ de n8n que crea el registro, así que lo natural es añadir ahí la segunda fór
 que ya existe; para los registros ya creados haría falta un backfill puntual. Hasta que eso
 exista, la story se abre pegando el parámetro a mano en la URL.
 
+### 9.36 Carruseles de eventos: varias páginas desde un registro
+
+25/12/2026. Un carrusel para Instagram con los eventos de la semana y otro con los del finde,
+elegidos a mano en Twenty. El objeto `carruseles`, sus campos y las dos relaciones del evento
+están en `../DOCUMENTACION.md` §3.14; el diseño, en `../DESIGN.md` §7.4.
+
+#### Lo que cambia respecto a noticias y eventos
+
+Hasta aquí, un registro era **una** imagen de origen y **una** página compuesta. Un carrusel no
+tiene imagen propia y rellena todas sus páginas. Por eso en el servidor no es un tercer
+`TwentyObjectType` sino rutas aparte (`/api/twenty/carrusel/…`), que van **antes** que las de
+`:type` para que no se las queden.
+
+- **El reparto lo hace el servidor** (`src/server/carrusel.ts`): cuántas páginas crear y qué va
+  en cada una es la misma regla, y en dos sitios acabaría dejando una lámina en blanco.
+- **`pages.lamina`** (columna nueva, con migración) dice qué lámina es cada página. NULL en las
+  demás, también en las que añada el operador, que «Rehacer» respeta y deja antes del cierre.
+- **Rehacer crea páginas nuevas**, no vacía las que hay: cambia el id, el lienzo se desmonta y
+  el camino es el mismo que al abrir por primera vez. El registro se lee **antes** de borrar.
+- **Los carteles** salen por la ruta de siempre, `/api/twenty/event/:id/image`.
+- **Guardar** sube las láminas de una en una a `/api/uploads` y solo al final apunta todas las
+  URL en Twenty. Si se corta, el registro conserva las anteriores.
+
+#### Trampas encontradas
+
+- **El autoguardado guardaba láminas a medio montar.** Se montan a la vez, y la primera en
+  acabar programa un guardado que recorre todas. Una página guardada vacía cuenta como hecha y
+  no se recompone nunca. `pendingSlides` (`use-canvas.ts`) las excluye hasta que terminan; si
+  una falla, sigue en blanco y se reintenta al recargar. Mientras haya alguna, no se exporta.
+- **`Textbox` se ensancha solo** cuando una palabra no cabe, ya desde el constructor. Un hashtag
+  largo se salía de la página y para Fabric medía lo correcto: hay que pasarle el ancho aparte.
+- **`instanceof Response` no funciona en el servidor**: `@hono/node-server` sustituye el global,
+  y lo que crea `Response.json()` no lo cumple. Los errores se devuelven como datos.
+- **`cropX`/`cropY` no sirven para recortar** una foto de más de 4096 px: van en píxeles del
+  bitmap, que al reabrir vuelve a otro tamaño (§9.18). La portada recorta con `clipPath`.
+- `TALLERES_Y_FORMACION` no estaba en `CATEGORY_LABELS` y se habría pintado el identificador en
+  el post de un evento. Ahora es «Taller».
+
+#### Verificado contra el build de producción
+
+Con Edge, un Twenty **simulado** y carteles de la agenda
+pública: 1, 2, 7, 16 y 20 eventos (avisa de los 4 que sobran); título de cuatro líneas, hashtag
+de 50 letras, emojis, evento sin imagen, patrocinado, exposición ya abierta y evento fuera de
+fechas; guardar y reabrir; rehacer con otra selección y una página propia; carrusel vacío,
+inexistente y con un cartel que no carga; base de datos anterior a la columna `lamina`; pantalla
+de densidad 2; y que un evento y una noticia sueltos siguen abriéndose igual. Sin `data:image`
+en ningún `canvas_json`.
+
+El mismo día, con el objeto ya creado, se repitió contra el **Twenty real**: 16 eventos y las
+10 láminas guardadas en orden en `imagenes`. La prueba se deshizo.
+
+#### Límites conocidos
+
+- Si se cambia en Twenty la imagen de un evento por otra de distinta proporción, la lámina ya
+  guardada la enseña mal encuadrada hasta rehacer el carrusel.
+- El tamaño está fijo en 1080×1350: la plantilla no se re-apila.
+
 ---
 
 ## 12. La fuente: dos CRMs, un repositorio (🗄️ capacidad archivada, 30/8/2026)

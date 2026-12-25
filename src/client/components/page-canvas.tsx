@@ -22,6 +22,7 @@ import { applyWorkspaceGeometry, applyWorkspaceClip, workspaceSize, WORKSPACE_PA
 import { GuidesOverlay } from "./guides-overlay";
 import { api } from "../api";
 import { coerceTwentyObjectType } from "../lib/twenty";
+import { readCarousel } from "../lib/carousel";
 import type { EventFields, Page, TwentyRecord } from "../types";
 
 interface PageCanvasProps {
@@ -216,6 +217,21 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
 
       // ── Datos de Twenty ──────────────────────────────────────────────
       const recordId = twentyRecordIdRef.current;
+
+      // Un carrusel es el único caso en que se rellenan todas las páginas y no solo la primera.
+      // Una vez guardada, la lámina es del operador: para traer cambios está "Rehacer".
+      if (twentyObjectTypeRef.current === "carrusel") {
+        if (!isBlankSlide || !recordId) return;
+        const carousel = await readCarousel(recordId);
+        const design = editorRef.current.activeDesign!;
+        const done = await editorRef.current.composeSlideOnCanvas(c, page.id, carousel, page.lamina!, {
+          pageWidth: design.width,
+          pageHeight: design.height,
+        });
+        if (done) editorRef.current.scheduleSave();
+        return;
+      }
+
       if (!isPrimaryPageRef.current || !recordId) return;
       const objectType = twentyObjectTypeRef.current;
 
@@ -274,7 +290,17 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
       }
     };
 
-    bootstrap().catch((e) => console.error("Fallo al preparar la página:", e));
+    const isBlankSlide =
+      page.lamina !== null && (!page.canvas_json || page.canvas_json === "{}");
+    if (isBlankSlide) editor.setSlidePending(page.id, null);
+
+    bootstrap().catch((e) => {
+      console.error("Fallo al preparar la página:", e);
+      // `fabricRef` está vacío si la página se ha desmontado mientras: su fallo ya no importa.
+      if (isBlankSlide && fabricRef.current === c) {
+        editorRef.current.setSlidePending(page.id, e instanceof Error ? e.message : "Error al montarla");
+      }
+    });
 
     // On mouse down, activate this canvas (use ref to avoid stale closure)
     c.on("mouse:down", () => onActivateRef.current());

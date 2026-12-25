@@ -21,7 +21,7 @@ export function App() {
     }
   }, [designId, designState.loading]);
 
-  // Entry point from Twenty: /edit?recordId=<id>&objectType=news|event&format=post|story.
+  // Entry point from Twenty: /edit?recordId=<id>&objectType=news|event|carrusel&format=post|story.
   // Opens (or resumes) the design linked to that record and navigates into the editor. The
   // guard ref keys on the whole triple, not just the id: the same uuid could in theory come
   // from either object, and each record has a separate draft per format. Without the format
@@ -59,6 +59,23 @@ export function App() {
       canvasState.setActiveCanvas(designState.pages[0].id);
     }
   }, [designState.pages, canvasState.activeCanvasId]);
+
+  if (recordId && !designId && designState.openError) {
+    return (
+      <div class="flex items-center justify-center h-full bg-zinc-950">
+        <div class="text-center max-w-sm px-6">
+          <p class="text-zinc-100 text-sm font-semibold mb-2">No se ha podido abrir</p>
+          <p class="text-zinc-400 text-sm mb-4">{designState.openError}</p>
+          <button
+            class="px-3.5 py-1.5 rounded-md text-xs font-semibold border-none cursor-pointer bg-accent text-white hover:bg-accent-hover"
+            onClick={() => window.location.reload()}
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (designState.loading || (recordId && !designId)) {
     return (

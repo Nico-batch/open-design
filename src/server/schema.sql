@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS pages (
   title TEXT DEFAULT 'Page 1',
   canvas_json TEXT DEFAULT '{}',
   sort_order INTEGER DEFAULT 0,
+  -- Qué lámina del carrusel es (0 = portada). NULL en todo lo demás, incluidas las páginas que
+  -- el operador añada a mano a un carrusel: son suyas y "Rehacer" no las toca.
+  lamina INTEGER,
   created_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (design_id) REFERENCES designs(id) ON DELETE CASCADE
 );

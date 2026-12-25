@@ -6,7 +6,7 @@ export interface Design {
   height: number;
   thumbnail_url: string | null;
   twenty_record_id: string | null;
-  /** "news" | "event" — null en diseños creados antes del soporte multi-objeto (= news).
+  /** "news" | "event" | "carrusel" — null en diseños creados antes del soporte multi-objeto (= news).
    *  Se normaliza con coerceTwentyObjectType (lib/twenty.ts) antes de usarlo. */
   twenty_object_type: string | null;
   /** "post" | "story" — qué pieza del registro es este borrador. Lo declara el enlace de la
@@ -69,7 +69,38 @@ export interface Page {
   title: string;
   canvas_json: string;
   sort_order: number;
+  /** Qué lámina del carrusel es (0 = portada); null si no la generó la plantilla. */
+  lamina: number | null;
   created_at: string;
+}
+
+/** Un evento elegido para un carrusel. Espejo de `EventoDeCarrusel` en src/server/fuentes. */
+export interface CarouselEvent {
+  id: string;
+  title: string | null;
+  tieneImagen: boolean;
+  /** Su ficha está publicada en la web: es a donde manda el «Link en bio». */
+  publicado: boolean;
+  fields: EventFields;
+}
+
+export type CarouselSlide =
+  | { tipo: "portada"; carteles: string[] }
+  | { tipo: "eventos"; eventos: CarouselEvent[] }
+  | { tipo: "cierre" };
+
+/** Un carrusel ya repartido en láminas por el servidor (src/server/carrusel.ts). */
+export interface Carousel {
+  id: string;
+  title: string | null;
+  tipo: "SEMANA" | "FINDE";
+  /** Días sueltos («2026-12-28»), incluidos los dos. */
+  desde: string | null;
+  hasta: string | null;
+  eventos: CarouselEvent[];
+  laminas: CarouselSlide[];
+  /** Cuántos eventos elegidos no han cabido. */
+  sobrantes: number;
 }
 
 export interface DesignWithPages extends Design {

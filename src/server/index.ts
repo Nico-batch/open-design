@@ -9,7 +9,9 @@ import {
   type ImageTarget,
   coercePublicationFormat,
   type PublicationFormat,
+  CARRUSEL,
 } from "./fuentes/index.js";
+import { montarCarrusel, tituloDeLamina, type CarruselMontado } from "./carrusel.js";
 import { editorAuth } from "./auth.js";
 
 const app = new OpenAPIHono();
@@ -118,6 +120,7 @@ const PageSchema = z.object({
   title: z.string(),
   canvas_json: z.string(),
   sort_order: z.number(),
+  lamina: z.number().nullable(),
   created_at: z.string(),
 });
 
@@ -565,6 +568,152 @@ async function twentyImageResponse(objectType: TwentyObjectType, id: string): Pr
     );
   }
 }
+
+// ── Carruseles ──────────────────────────────────────────────────────
+//
+// Van **antes** que las rutas de `:type`, que si no se quedarían con ellas y responderían
+// «tipo desconocido». Los carteles no necesitan ruta propia: cada uno es la imagen de su
+// evento y sale por `/api/twenty/event/:id/image`, como siempre.
+//
+// GET  /api/twenty/carrusel/:id                — los eventos elegidos, ya repartidos en láminas.
+// POST /api/designs/from-twenty/carrusel/:id   — abre el borrador; si no existe, lo crea con
+//                                                una página en blanco por lámina.
+// POST /api/designs/:id/rehacer-carrusel       — tira las láminas y las crea otra vez con la
+//                                                selección actual. Las compone el cliente.
+// POST /api/twenty/carrusel/:id/laminas        — apunta en Twenty las URL ya subidas.
+
+const CARRUSEL_SIZE = { width: 1080, height: 1350 };
+
+/**
+ * El carrusel montado, o el error que toque. Uno vacío es un error y no un carrusel de dos
+ * láminas: casi seguro que se ha abierto antes de elegir los eventos.
+ *
+ * Se devuelve el error como dato y no como `Response`: `@hono/node-server` sustituye el
+ * `Response` global, `instanceof` deja de reconocer lo que crea `Response.json()` y el mensaje
+ * acababa convertido en un 500 genérico.
+ */
+async function cargarCarrusel(
+  id: string
+): Promise<{ carrusel: CarruselMontado } | { error: string; status: 404 | 422 | 502 }> {
+  try {
+    const carrusel = await fuente.leerCarrusel(id);
+    if (!carrusel) return { error: "No existe ese carrusel en Twenty", status: 404 };
+    if (!carrusel.eventos.length) {
+      return {
+        error: "El carrusel no tiene eventos. Añádelos en su ficha de Twenty y vuelve a intentarlo.",
+        status: 422,
+      };
+    }
+    return { carrusel: montarCarrusel(carrusel) };
+  } catch (e) {
+    console.error(`[carrusel/${id}] fallo al leerlo:`, e);
+    return { error: e instanceof Error ? e.message : "Twenty fetch failed", status: 502 };
+  }
+}
+
+async function leerDiseno(id: string) {
+  const row = await get<z.infer<typeof DesignSchema>>("SELECT * FROM designs WHERE id = ?", [id]);
+  if (!row) return null;
+  const pages = await query<z.infer<typeof PageSchema>>(
+    "SELECT * FROM pages WHERE design_id = ? ORDER BY sort_order",
+    [id]
+  );
+  return { ...row, pages };
+}
+
+/**
+ * Sustituye las láminas generadas por otras en blanco. Las páginas añadidas a mano se quedan,
+ * entre los eventos y el cierre, que tiene que seguir siendo lo último.
+ *
+ * Páginas nuevas y no las mismas vaciadas: al cambiar el id, el cliente desmonta el lienzo
+ * viejo y monta otro, y así rehacer y abrir por primera vez son un solo camino.
+ */
+async function crearLaminas(designId: string, carrusel: CarruselMontado): Promise<void> {
+  await run("BEGIN");
+  try {
+    await run("DELETE FROM pages WHERE design_id = ? AND lamina IS NOT NULL", [designId]);
+    const propias = await query<{ id: string }>(
+      "SELECT id FROM pages WHERE design_id = ? ORDER BY sort_order",
+      [designId]
+    );
+    const cierre = carrusel.laminas.length - 1;
+    for (const [i, lamina] of carrusel.laminas.entries()) {
+      await run(
+        "INSERT INTO pages (design_id, title, canvas_json, sort_order, lamina) VALUES (?, ?, '{}', ?, ?)",
+        [designId, tituloDeLamina(lamina, i), i === cierre ? cierre + propias.length : i, i]
+      );
+    }
+    for (const [i, page] of propias.entries()) {
+      await run("UPDATE pages SET sort_order = ? WHERE id = ?", [cierre + i, page.id]);
+    }
+    await run("COMMIT");
+  } catch (e) {
+    await run("ROLLBACK");
+    throw e;
+  }
+}
+
+app.get("/api/twenty/carrusel/:id", async (c) => {
+  const leido = await cargarCarrusel(c.req.param("id"));
+  return "error" in leido ? c.json({ error: leido.error }, leido.status) : c.json(leido.carrusel, 200);
+});
+
+app.post("/api/designs/from-twenty/carrusel/:recordId", async (c) => {
+  const { recordId } = c.req.param();
+  const findSql = "SELECT id FROM designs WHERE twenty_record_id = ? AND twenty_object_type = ?";
+  const existing = await get<{ id: string }>(findSql, [recordId, CARRUSEL]);
+  if (existing) return c.json(await leerDiseno(existing.id), 200);
+
+  // Al contrario que con una noticia o un evento, sin leer el registro no se puede crear nada:
+  // de él sale cuántas páginas hacen falta.
+  const leido = await cargarCarrusel(recordId);
+  if ("error" in leido) return c.json({ error: leido.error }, leido.status);
+  const { carrusel } = leido;
+
+  await run(
+    "INSERT INTO designs (name, canvas_json, width, height, twenty_record_id, twenty_object_type, publication_format) VALUES (?, '{}', ?, ?, ?, ?, 'post')",
+    [(carrusel.title ?? "Carrusel").slice(0, 120), CARRUSEL_SIZE.width, CARRUSEL_SIZE.height, recordId, CARRUSEL]
+  );
+  const row = await get<{ id: string }>(findSql, [recordId, CARRUSEL]);
+  await crearLaminas(row!.id, carrusel);
+  return c.json(await leerDiseno(row!.id), 200);
+});
+
+app.post("/api/designs/:id/rehacer-carrusel", async (c) => {
+  const { id } = c.req.param();
+  const design = await get<z.infer<typeof DesignSchema>>("SELECT * FROM designs WHERE id = ?", [id]);
+  if (!design?.twenty_record_id || design.twenty_object_type !== CARRUSEL) {
+    return c.json({ error: "Este diseño no es un carrusel de Twenty" }, 404);
+  }
+  // Se lee antes de borrar nada: con Twenty caído, las láminas que hay se quedan como están.
+  const leido = await cargarCarrusel(design.twenty_record_id);
+  if ("error" in leido) return c.json({ error: leido.error }, leido.status);
+  await crearLaminas(id, leido.carrusel);
+  return c.json(await leerDiseno(id), 200);
+});
+
+app.post("/api/twenty/carrusel/:id/laminas", async (c) => {
+  const { id } = c.req.param();
+  const publicBaseUrl = process.env.PUBLIC_BASE_URL;
+  if (!publicBaseUrl) return c.json({ error: "PUBLIC_BASE_URL no configurado en el servidor" }, 500);
+
+  // Solo rutas de nuestro propio /api/uploads: lo que se apunte aquí es lo que luego se
+  // publica, y una URL cualquiera acabaría en Instagram con el nombre de El Faro.
+  const parsed = z
+    .object({ urls: z.array(z.string().regex(/^\/api\/uploads\/[A-Za-z0-9._-]+$/)).min(1).max(20) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Lista de láminas no válida" }, 400);
+
+  const base = publicBaseUrl.replace(/\/$/, "");
+  try {
+    const { campo } = await fuente.guardarLaminas(id, parsed.data.urls.map((u) => base + u));
+    console.log(`[carrusel/${id}] ${parsed.data.urls.length} láminas → ${campo}`);
+    return c.json({ field: campo, total: parsed.data.urls.length }, 200);
+  } catch (e) {
+    console.error(`[carrusel/${id}] fallo al guardar las láminas:`, e);
+    return c.json({ error: e instanceof Error ? e.message : "No se pudieron guardar las láminas" }, 502);
+  }
+});
 
 app.get("/api/twenty/:type/:id", (c) => {
   const { type, id } = c.req.param();

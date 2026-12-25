@@ -140,11 +140,17 @@ function hasNewsBand(canvas: fabric.Canvas): boolean {
   return canvas.getObjects().some((o) => (o as any)._nwRole === "band");
 }
 
+/** Las láminas de un carrusel (`carousel-template.ts`) usan esa misma colocación: el logo de
+ *  serie baja hasta los 200 px y se metería en el primer cartel. */
+function hasCarouselSlide(canvas: fabric.Canvas): boolean {
+  return canvas.getObjects().some((o) => (o as any)._crRole != null);
+}
+
 function positionLogo(obj: fabric.FabricObject, canvas: fabric.Canvas, canvasWidth: number) {
   const naturalWidth = (obj.width || 1) as number;
   const naturalHeight = (obj.height || 1) as number;
 
-  if (hasNewsBand(canvas)) {
+  if (hasNewsBand(canvas) || hasCarouselSlide(canvas)) {
     const s = canvasWidth / NEWS_REF_WIDTH;
     const bounds = cachedBounds ?? { x: 0, y: 0, width: naturalWidth, height: naturalHeight };
     // 66 px del **faro**, no de la caja del PNG, y el margen medido desde el dibujo: el

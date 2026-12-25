@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "preact/hooks";
+import { useState, useRef, useCallback, useEffect } from "preact/hooks";
 import {
   Type,
   Square,
@@ -13,6 +13,7 @@ import {
   WandSparkles,
   CalendarDays,
   Newspaper,
+  GalleryHorizontalEnd,
   Layers,
 } from "lucide-preact";
 import { useEditor } from "../context";
@@ -20,6 +21,7 @@ import { TemplateCard } from "./template-card";
 import { DesignList } from "./design-list";
 import { EventPanel } from "./event-panel";
 import { NewsPanel } from "./news-panel";
+import { CarouselPanel } from "./carousel-panel";
 import { LayersPanel } from "./layers-panel";
 import { coerceTwentyObjectType } from "../lib/twenty";
 import { BRAND } from "../lib/palette";
@@ -34,7 +36,8 @@ type Section =
   | "layers"
   | "designs"
   | "event"
-  | "news";
+  | "news"
+  | "carrusel";
 
 const SECTIONS: { key: Section; icon: typeof LayoutGrid; label: string }[] = [
   { key: "templates", icon: Sparkles, label: "Templates" },
@@ -59,6 +62,12 @@ const NEWS_SECTION: { key: Section; icon: typeof LayoutGrid; label: string } = {
   label: "Noticia",
 };
 
+const CAROUSEL_SECTION: { key: Section; icon: typeof LayoutGrid; label: string } = {
+  key: "carrusel",
+  icon: GalleryHorizontalEnd,
+  label: "Carrusel",
+};
+
 const SECTION_TITLES: Record<Section, string> = {
   templates: "Templates",
   shapes: "Elements",
@@ -69,6 +78,7 @@ const SECTION_TITLES: Record<Section, string> = {
   designs: "Designs",
   event: "Evento",
   news: "Noticia",
+  carrusel: "Carrusel",
 };
 
 const GRADIENT_PRESETS = [
@@ -103,8 +113,15 @@ export function LeftSidebar() {
       ? [EVENT_SECTION, ...SECTIONS]
       : twentyType === "news"
         ? [NEWS_SECTION, ...SECTIONS]
-        : SECTIONS;
+        : twentyType === "carrusel"
+          ? [CAROUSEL_SECTION, ...SECTIONS]
+          : SECTIONS;
   const [activeSection, setActiveSection] = useState<Section | null>("templates");
+  // Un carrusel abre por su panel: los avisos de los eventos hay que verlos sin buscarlos. En un
+  // efecto y no como valor inicial porque al recargar `/design/:id` el diseño llega después.
+  useEffect(() => {
+    if (twentyType === "carrusel") setActiveSection("carrusel");
+  }, [activeDesign?.id, twentyType]);
   const [uploading, setUploading] = useState(false);
   const [bgFit, setBgFit] = useState<"cover" | "contain">("cover");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -510,6 +527,7 @@ export function LeftSidebar() {
 
                 {activeSection === "event" && <EventPanel />}
                 {activeSection === "news" && <NewsPanel />}
+                {activeSection === "carrusel" && <CarouselPanel />}
 
                 {activeSection === "designs" && <DesignList />}
               </div>

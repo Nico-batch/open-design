@@ -27,6 +27,11 @@ function migrate() {
     db.exec("ALTER TABLE designs ADD COLUMN publication_format TEXT");
   }
 
+  const pageColumns = db.prepare("PRAGMA table_info(pages)").all() as Array<{ name: string }>;
+  if (!pageColumns.some((c) => c.name === "lamina")) {
+    db.exec("ALTER TABLE pages ADD COLUMN lamina INTEGER");
+  }
+
   // El índice ha crecido dos veces: primero era único solo por twenty_record_id, luego por
   // (objeto, registro) y ahora por (objeto, registro, formato). Se detecta por su SQL en
   // lugar de por un número de versión: si no menciona la última columna añadida, está

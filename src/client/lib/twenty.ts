@@ -3,7 +3,11 @@
 // GraphQL —
 // aquí solo se necesita saber qué tipos son válidos y cuál es el de por defecto.
 
-export const TWENTY_OBJECT_TYPES = ["news", "event"] as const;
+//
+// `carrusel` es distinto de los otros dos: no tiene imagen propia sino los eventos elegidos, y
+// se compone en varias páginas. En el servidor va por rutas aparte.
+
+export const TWENTY_OBJECT_TYPES = ["news", "event", "carrusel"] as const;
 export type TwentyObjectType = (typeof TWENTY_OBJECT_TYPES)[number];
 
 /** Los diseños creados antes del soporte multi-objeto no tienen tipo guardado, y los

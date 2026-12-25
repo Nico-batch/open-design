@@ -21,7 +21,7 @@ export function useRouter() {
 
   // Entry point from Twenty (any path, e.g. /edit?recordId=...&objectType=event):
   //   ?recordId=<uuid>       — el registro del CRM que se va a editar
-  //   ?objectType=news|event — a qué objeto pertenece. Opcional: los enlaces que ya
+  //   ?objectType=news|event|carrusel — a qué objeto pertenece. Opcional: los enlaces que ya
   //                            existen en las fichas de News no lo llevan, y para esos el
   //                            valor por defecto ("news") es justamente el correcto.
   //   ?format=post|story     — qué pieza del registro. También opcional, y por el mismo

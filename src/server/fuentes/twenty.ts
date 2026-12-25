@@ -1,5 +1,6 @@
 import { putUpload } from "../uploads.js";
 import type {
+  Carrusel,
   Fuente,
   ImageTarget,
   RegistroEditable,
@@ -222,6 +223,87 @@ async function setRecordEditedImage(
   return field;
 }
 
+// ── Carruseles ──────────────────────────────────────────────────────
+//
+// El objeto `carruseles` y las dos relaciones del evento, en `../DOCUMENTACION.md` §3.14.
+
+/**
+ * Los eventos se piden por la raíz (`eventsCustom` filtrado) y no colgando del carrusel: una
+ * relación anidada trae como mucho las filas que Twenty decida, sin decir que ha recortado.
+ *
+ * Se leen las **dos** relaciones sin mirar el tipo del carrusel: en su ficha salen las dos
+ * listas, y un evento añadido en la que no toca desaparecería de las láminas sin avisar.
+ */
+async function fetchCarrusel(id: string): Promise<Carrusel | null> {
+  const def = OBJECTS.event;
+  const data = await twentyGraphQL<{
+    carrusel: { id: string; name: string | null; tipo: string | null; desde: string | null; hasta: string | null } | null;
+    eventos: { edges: Array<{ node: Record<string, any> }> };
+  }>(
+    `query GetCarrusel($id: UUID!) {
+      carrusel(filter: { id: { eq: $id } }) { id name tipo desde hasta }
+      eventos: eventsCustom(
+        first: 60
+        filter: { or: [{ carruselSemanaId: { eq: $id } }, { carruselFindeId: { eq: $id } }] }
+      ) {
+        edges {
+          node {
+            id
+            ${def.titleSelection}
+            imagen { url }
+            ${def.fieldsSelection}
+            publicaciones { edges { node { canal estado } } }
+          }
+        }
+      }
+    }`,
+    { id }
+  );
+  if (!data.carrusel) return null;
+  const c = data.carrusel;
+  return {
+    id: c.id,
+    title: blankToNull(c.name),
+    tipo: c.tipo === "FINDE" ? "FINDE" : "SEMANA",
+    desde: blankToNull(c.desde),
+    hasta: blankToNull(c.hasta),
+    eventos: data.eventos.edges.map(({ node }) => ({
+      id: node.id,
+      title: def.readTitle(node),
+      tieneImagen: !!node.imagen?.[0]?.url,
+      // Se pregunta a la fila WEB y no a `estado`: el estado editorial sigue adelante aunque
+      // la página se despublique, y es la fila la que dice si salió.
+      publicado: (node.publicaciones?.edges ?? []).some(
+        (p: { node: { canal: string; estado: string } }) =>
+          p.node.canal === "WEB" && p.node.estado === "PUBLICADA"
+      ),
+      fields: def.readFields!(node),
+    })),
+  };
+}
+
+const CAMPO_LAMINAS = "imagenes";
+
+async function setLaminas(id: string, urls: string[]): Promise<{ campo: string }> {
+  const [portada, ...resto] = urls;
+  await twentyGraphQL(
+    `mutation SetLaminas($id: UUID!, $data: CarruselUpdateInput!) {
+      updateCarrusel(id: $id, data: $data) { id }
+    }`,
+    {
+      id,
+      data: {
+        [CAMPO_LAMINAS]: {
+          primaryLinkUrl: portada,
+          primaryLinkLabel: "Lámina 1",
+          secondaryLinks: resto.map((url, i) => ({ url, label: `Lámina ${i + 2}` })),
+        },
+      },
+    }
+  );
+  return { campo: CAMPO_LAMINAS };
+}
+
 // ── La fuente ───────────────────────────────────────────────────────
 //
 // Lo que sale de este fichero hacia el resto del servidor. Todo lo de arriba —GraphQL, la
@@ -291,4 +373,8 @@ export const fuenteTwenty: Fuente = {
   },
 
   guardarArte: guardarEnDiscoYEnlazar,
+
+  leerCarrusel: fetchCarrusel,
+
+  guardarLaminas: setLaminas,
 };

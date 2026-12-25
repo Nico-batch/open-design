@@ -62,10 +62,10 @@ lienzo; Hono sobre Node para la API; SQLite nativo con **`node:sqlite`** (Node �
 `public/fonts/`, nunca de Google en tiempo de ejecución.
 
 ```
-src/server/   index.ts (rutas y auth) · db.ts · serve.ts · uploads.ts · auth.ts
+src/server/   index.ts (rutas y auth) · carrusel.ts · db.ts · serve.ts · uploads.ts · auth.ts
               fuentes/  twenty.ts · directus.ts · index.ts (elige por FUENTE)
 src/client/   hooks/use-canvas.ts (toda la lógica de Fabric) · components/
-              lib/      plantillas (event-template, news-template), palette.ts,
+              lib/      plantillas (event-, news- y carousel-template), palette.ts,
                         efectos, capas, guías, formato de texto
 public/       fonts/ · logo.png
 docs/         HISTORIAL.md · PLAN-ORIGINAL.md
@@ -110,10 +110,13 @@ con el compilador**.
   `…/edit?recordId=<id>&objectType=news|event&format=post|story`. Post y story son
   dos borradores distintos del mismo registro; el de story escribe en
   `imagenStory` aunque se cambie el tamaño.
+- **Un carrusel** se abre con `…/edit?recordId=<id>&objectType=carrusel` y rellena
+  todas sus páginas, no solo la primera (`docs/HISTORIAL.md` §9.36). El reparto de
+  eventos por lámina vive en `src/server/carrusel.ts` y en ningún otro sitio.
 - **Las rutas se siguen llamando `/api/twenty/…`** aunque la fuente fuera otra: los
   borradores guardados llevan esa URL dentro y renombrarla los dejaría sin fondo.
 - **Fabric no serializa lo que no está registrado**: toda propiedad propia
-  (`_tplRole`, `_nwRole`…) va en `customProperties`, o se pierde al guardar.
+  (`_tplRole`, `_nwRole`, `_crRole`…) va en `customProperties`, o se pierde al guardar.
 - **La paleta vive en `src/client/lib/palette.ts`** y es una de las cinco copias de
   la marca (`../DESIGN.md` §3.3). La regla de las plantillas: **ámbar y crema nunca
   se tocan**.

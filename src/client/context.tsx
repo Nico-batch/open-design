@@ -1,6 +1,6 @@
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
-import type { Design, Template, Page } from "./types";
+import type { Carousel, Design, Template, Page } from "./types";
 import type { EventCopy } from "./lib/event-fields";
 import type { EventLayoutMode, EventTheme } from "./lib/event-template";
 import type { NewsCopy } from "./lib/news-fields";
@@ -100,6 +100,17 @@ export interface EditorContextValue {
       seal?: boolean;
     }
   ) => Promise<EventLayoutMode | null>;
+  /** Láminas del carrusel sin componer todavía: por id de página, null o el motivo del fallo. */
+  pendingSlides: Record<string, string | null>;
+  setSlidePending: (pageId: string, state: string | null | false) => void;
+  /** Compone una lámina de un carrusel — ver lib/carousel-template.ts. */
+  composeSlideOnCanvas: (
+    canvas: fabric.Canvas,
+    pageId: string,
+    carousel: Carousel,
+    index: number,
+    opts: { pageWidth: number; pageHeight: number }
+  ) => Promise<boolean>;
   /** Compone la plantilla de una noticia sobre un canvas concreto — ver lib/news-template.ts. */
   composeNewsOnCanvas: (
     canvas: fabric.Canvas,
@@ -152,6 +163,8 @@ export interface EditorContextValue {
   zoomOut: () => void;
   exportPNG: () => void;
   exportUploadBlob: () => Promise<Blob | null>;
+  /** Cualquier página en JPEG a 2160×2700, no solo la activa. */
+  exportPageBlob: (pageId: string) => Promise<Blob | null>;
   getCanvasJSON: () => string;
   getCanvasJSONForPage: (pageId: string) => string;
   loadTemplate: (template: Template) => void;
@@ -173,6 +186,11 @@ export interface EditorContextValue {
   /** Sube la imagen y devuelve su URL pública y el campo del registro donde se escribió
    *  ("imagenEditada" o "imagenStory", según el formato del lienzo). */
   publishToTwenty: (pngBlob: Blob) => Promise<{ url?: string; field?: string }>;
+  /** Sube todas las láminas y las apunta en el carrusel de Twenty, en ese orden. */
+  publishCarousel: (blobs: Blob[]) => Promise<{ field?: string; total?: number }>;
+  /** Tira las láminas generadas y las crea en blanco con la selección actual de Twenty.
+   *  Devuelve el id de la primera página. */
+  rebuildCarousel: () => Promise<string | undefined>;
   deleteDesign: (id: string) => Promise<void>;
   renameDesign: (id: string, name: string) => Promise<void>;
   saving: boolean;

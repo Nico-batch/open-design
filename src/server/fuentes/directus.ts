@@ -204,4 +204,14 @@ export const fuenteDirectus: Fuente = {
     console.log(`[directus ${tipo}/${id}] arte «${campo}» aceptado → ${url}`);
     return { campo, url };
   },
+
+  // Los carruseles nacieron después de descartar Directus (§12): allí no existe la colección.
+  // Fallar diciéndolo es mejor que devolver «no encontrado», que mandaría a buscar el registro.
+  async leerCarrusel() {
+    throw new Error("Los carruseles solo existen en Twenty");
+  },
+
+  async guardarLaminas() {
+    throw new Error("Los carruseles solo existen en Twenty");
+  },
 };
